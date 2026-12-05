@@ -56,7 +56,11 @@ sealed class EngineClientLinux {
  // ワーカー側が worker.lock で二重起動を防ぐため、起動済みでも安全に呼べる。
  public void Wake() {
   if(!File.Exists(Worker))throw new FileNotFoundException("変換ワーカーがありません。Workerを配置してください。",Worker);
-  Process.Start(new ProcessStartInfo(Worker,"--data "+Processes.Quote(Data)+" --serve"){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(Worker)});
+  // ワーカーの標準出力は引き継がない（引き継ぐとワーカーがGUIや検証ハーネスのパイプを保持し続け、
+  // 呼び出し側の読み取りがブロックする）。ワーカーの診断は worker-error.log とジョブログへ出る。
+  var info=new ProcessStartInfo(Worker,"--data "+Processes.Quote(Data)+" --serve"){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(Worker),RedirectStandardOutput=true,RedirectStandardError=true};
+  var process=Process.Start(info);
+  if(process!=null){process.OutputDataReceived+=(_,_)=>{};process.ErrorDataReceived+=(_,_)=>{};process.BeginOutputReadLine();process.BeginErrorReadLine();}
  }
 
  public int Add(IEnumerable<string> paths) {

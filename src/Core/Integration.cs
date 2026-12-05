@@ -29,7 +29,13 @@ namespace TsEncodeFlow {
   public static string WorkerExe(string appFolder)=>Path.Combine(appFolder,"Worker","TS-Encode-Worker.exe");
   public static void Wake(string worker,string data) {
    if(!File.Exists(worker))throw new FileNotFoundException("変換ワーカーがありません。配布ZIP全体を展開してください。",worker);
-   Process.Start(new ProcessStartInfo(worker,"--data "+Processes.Quote(data)+" --serve"){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(worker)});
+   var info=new ProcessStartInfo(worker,"--data "+Processes.Quote(data)+" --serve"){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(worker)};
+   // Windows以外ではワーカーの標準出力を引き継がない。引き継ぐと起動したワーカーが
+   // 呼び出し側（--enqueue CLI等）のパイプを保持し続け、呼び出し側が終わっても読み取り側がブロックする。
+   // ワーカーの診断は worker-error.log とジョブログへ出るため、コンソール出力は破棄してよい。
+   if(!OperatingSystem.IsWindows()){info.RedirectStandardOutput=true;info.RedirectStandardError=true;}
+   var process=Process.Start(info);
+   if(process!=null&&!OperatingSystem.IsWindows()){process.OutputDataReceived+=(_,_)=>{};process.ErrorDataReceived+=(_,_)=>{};process.BeginOutputReadLine();process.BeginErrorReadLine();}
   }
   public static void Send(string data,string action,string id=null) {
    Store.Save(Path.Combine(data,"Inbox",Guid.NewGuid().ToString("N")+".json"),new QueueManager.Request {Action=action,JobId=id});

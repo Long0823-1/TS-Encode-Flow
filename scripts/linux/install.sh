@@ -35,8 +35,13 @@ mkdir -p "$APPS_DIR"
 sed "s|@DEST@|$DEST|g" "$SRC/ts-encode-flow.desktop.in" > "$APPS_DIR/ts-encode-flow.desktop"
 chmod +x "$APPS_DIR/ts-encode-flow.desktop"
 if [ -d "$HOME/Desktop" ]; then
-  cp "$APPS_DIR/ts-encode-flow.desktop" "$HOME/Desktop/ts-encode-flow.desktop"
-  chmod +x "$HOME/Desktop/ts-encode-flow.desktop"
+  desk="$HOME/Desktop/ts-encode-flow.desktop"
+  # デスクトップ側がアプリ用ランチャーへのシンボリックリンク等で同一ファイルを
+  # 指している場合は、コピーすると cp がエラーになり set -e で止まるため省略する。
+  if [ ! "$desk" -ef "$APPS_DIR/ts-encode-flow.desktop" ]; then
+    cp "$APPS_DIR/ts-encode-flow.desktop" "$desk"
+  fi
+  chmod +x "$desk"
 fi
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true

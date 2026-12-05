@@ -324,7 +324,7 @@ static class Program {
    var metaA=Store.Clone(metadata);metaA.Title="DRCSスモーク";metaA.SubtitleCodec="arib_caption";
    var jobA=new Job {Input=file,Fingerprint=fingerprint,State=State.NeedsInput,Preset=Store.Clone(client.Selected),Metadata=metaA,Glyphs=Store.Clone(glyphs),Message="DRCSの代替文字を確認してください"};
    jobs.Add(jobA);
-   var cmPreset=Store.Clone(client.Selected);cmPreset.Engine=Engine.CPU;cmPreset.CmMode=CmMode.Cut;cmPreset.CmReview=true;cmPreset.KeepSubtitles=false;
+   var cmPreset=Store.Clone(client.Selected);cmPreset.Engine=Engine.CPU;cmPreset.Speed=PresetEditorModel.DefaultSpeed(Engine.CPU);cmPreset.CmMode=CmMode.Cut;cmPreset.CmReview=true;cmPreset.KeepSubtitles=false;
    var metaB=Store.Clone(metadata);metaB.Title="CMスモーク";
    var planB=Commercials.Build(new[]{new TimeRange {Start=10,End=20}},metadata.Duration,metadata.Fps,fingerprint,"スモーク用手動");
    var jobB=new Job {Input=file,Fingerprint=fingerprint,State=State.NeedsCmReview,Preset=cmPreset,Metadata=metaB,Commercials=planB,Message="CM候補を確認してください"};

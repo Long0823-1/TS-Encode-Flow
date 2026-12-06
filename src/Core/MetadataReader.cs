@@ -51,16 +51,18 @@ namespace TsEncodeFlow {
    string videoPid=Text(video,"id");if(videoPid.StartsWith("0x")&&int.TryParse(videoPid.Substring(2),NumberStyles.HexNumber,CultureInfo.InvariantCulture,out int pidValue))m.VideoPid=pidValue;
    if(subtitle!=null){m.SubtitleIndex=Int(subtitle,"index");m.SubtitleCodec=Text(subtitle,"codec_name");m.SubtitleStart=Number(Text(subtitle,"start_time"));string pid=Text(subtitle,"id");try{m.SubtitlePid=pid.StartsWith("0x")?Convert.ToInt32(pid.Substring(2),16):int.Parse(pid);}catch(FormatException){}}
    if(m.Duration<=0)m.Duration=Number(Text(Obj(data.ContainsKey("format")?data["format"]:null),"duration"));
-   if(File.Exists(settings.EpgDll))try {
+   try {
     long middle=-1;
     bool useSidecar=sidecar!=null&&(sideInfo.ServiceId==0||sideInfo.ServiceId==m.ServiceId)&&!string.IsNullOrWhiteSpace(sideInfo.Title);
     if(!useSidecar&&m.Duration>2)try {
      var sample=await Processes.Run(settings.Ffprobe,new[]{"-v","error","-read_intervals",Commercials.N(m.Duration/2)+"%+1","-select_streams",m.VideoIndex.ToString(),"-show_packets","-show_entries","packet=pos","-of","csv=p=0",file},token,null,30);
      if(sample.ExitCode==0)foreach(string line in sample.Output.Split('\n'))if(long.TryParse(line.Split(',')[0].Trim(),out long position)&&position>=0){middle=position;break;}
     }catch(Exception e)when(e is not OperationCanceledException){log("録画中央の番組情報取得位置を特定できません："+e.Message);}
-    NativeEpg.Fill(file,settings.EpgDll,m,token,middle,log);log("TS番組情報："+m.Title+" / "+m.Channel);
+    if(File.Exists(settings.EpgDll))NativeEpg.Fill(file,settings.EpgDll,m,token,middle,log);
+    else TsSiReader.Fill(file,m,token,middle,log);
+    if(!string.IsNullOrWhiteSpace(m.Title)||!string.IsNullOrWhiteSpace(m.Channel))log("TS番組情報："+m.Title+" / "+m.Channel);
+    else log("TS内から番組情報を取得できませんでした。.program.txtがあれば利用します。");
    }catch(Exception e)when(e is not OperationCanceledException){log("TS番組情報を取得できません："+e.Message);}
-   else log("EpgDataCap3.dllが未指定です。.program.txtがあれば利用します。");
    if(sidecar!=null&&(sideInfo.ServiceId==0||sideInfo.ServiceId==m.ServiceId)){ReadSidecar(sidecar,m);log("録画番組情報："+Path.GetFileName(sidecar));}
    else if(sidecar!=null)log(".program.txtと選択SIDが異なるため、番組名はTS内の情報を利用します。");
    if(string.IsNullOrWhiteSpace(m.Title))m.Title=m.OriginalName;

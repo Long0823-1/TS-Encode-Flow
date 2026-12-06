@@ -10,7 +10,7 @@
   <ImplicitUsings>enable</ImplicitUsings>
   <AssemblyName>TS-Encode-Flow-Linux</AssemblyName>
   <RootNamespace>EncodeFlow.App.Linux</RootNamespace>
-  <Version>0.6.28</Version>
+  <Version>0.6.29</Version>
   <ApplicationTitle>TS Encode Flow</ApplicationTitle>
  </PropertyGroup>
  <ItemGroup>

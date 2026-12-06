@@ -109,6 +109,7 @@ sealed class MainViewModel:ViewModelBase {
  public ICommand StartWorkerCommand {get;}
  public ICommand CancelJobCommand {get;}
  public ICommand RetryJobCommand {get;}
+ public ICommand DetailsJobCommand {get;}
 
  public MainViewModel(EngineClientLinux client) {
   this.client=client;
@@ -127,6 +128,12 @@ sealed class MainViewModel:ViewModelBase {
   });
   CancelJobCommand=new RelayCommand(p=>{if(p is JobRowViewModel row)SendAction("cancel","中止を依頼しました。",row.Id);});
   RetryJobCommand=new RelayCommand(p=>{if(p is JobRowViewModel row)SendAction("retry","再試行を依頼しました。",row.Id);});
+  DetailsJobCommand=new RelayCommand(p=>{
+   if(p is not JobRowViewModel row)return;
+   var win=new JobDetailsWindow(row.Job);
+   if(Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop&&desktop.MainWindow!=null)win.Show(desktop.MainWindow);
+   else win.Show();
+  });
   PresetsScreen=new PresetsScreen(client,Notice);
   SettingsScreen=new SettingsScreen(client,Notice);
   AutomationScreen=new AutomationScreen(client,Notice);

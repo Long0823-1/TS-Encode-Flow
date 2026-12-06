@@ -64,11 +64,13 @@
          </Grid>
          <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="Gray"/>
          <ProgressBar Minimum="0" Maximum="1" Value="{Binding Progress}" Height="6"/>
-         <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+         <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
           <TextBlock Text="{Binding Percent}" FontSize="12" Foreground="Gray"/>
-          <Button Grid.Column="2" Content="中止" IsVisible="{Binding CanCancel}"
+          <Button Grid.Column="2" Content="詳細"
+                  Command="{Binding $parent[Window].DataContext.DetailsJobCommand}" CommandParameter="{Binding}"/>
+          <Button Grid.Column="3" Content="中止" IsVisible="{Binding CanCancel}"
                   Command="{Binding $parent[Window].DataContext.CancelJobCommand}" CommandParameter="{Binding}"/>
-          <Button Grid.Column="3" Content="再試行" IsVisible="{Binding CanRetry}"
+          <Button Grid.Column="4" Content="再試行" IsVisible="{Binding CanRetry}"
                   Command="{Binding $parent[Window].DataContext.RetryJobCommand}" CommandParameter="{Binding}"/>
          </Grid>
          <TextBlock Text="{Binding Message}" FontSize="12" Foreground="Gray" TextWrapping="Wrap"/>

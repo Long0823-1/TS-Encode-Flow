@@ -12,7 +12,7 @@ namespace TsEncodeFlow {
  // Frame timestamps jump forward (dropped recording segments). Converter
  // catches this to retry once through the timeline-repair remux instead of
  // failing the whole job.
- public sealed class TimelineGapException:InvalidDataException {public TimelineGapException(string message):base(message){}}
+ public sealed class TimelineGapException:IOException {public TimelineGapException(string message):base(message){}}
  public static class CmAnalysis {
   static string Avs(string path) {if(path.IndexOfAny(new[]{'"','\r','\n'})>=0)throw new ArgumentException("AVSに使用できないパスです。");return "\""+Path.GetFullPath(path).Replace('\\','/')+"\"";}
   public static Task<CmPlan> Analyze(Job job,Settings settings,string data,CancellationToken token,Action<string> log,Action changed)=>AnalyzeAttempt(job,settings,data,token,log,changed,true);

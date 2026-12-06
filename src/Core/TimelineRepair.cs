@@ -75,7 +75,7 @@ namespace TsEncodeFlow {
     }finally{if(File.Exists(pending))File.Delete(pending);}
    }
    var times=CmAnalysis.ReadFrameTimes(frames,m.VideoStart);
-   try{CmAnalysis.ValidateTimeline(times,times.Length,m);}catch(InvalidDataException e){throw new InvalidDataException("補正後も映像の時間軸が不正なため、自動処理を停止しました。録画の破損を確認してください。詳細："+e.Message,e);}
+   try{CmAnalysis.ValidateTimeline(times,times.Length,m);}catch(Exception e)when(e is InvalidDataException||e is TimelineGapException){throw new InvalidDataException("補正後も映像の時間軸が不正なため、自動処理を停止しました。録画の破損を確認してください。詳細："+e.Message,e);}
    if(Store.Fingerprint(j.Input)!=fingerprint)throw new IOException("時刻検証中に元TSが変更されました。");
    j.WorkingInput=output;j.Metadata=m;
    j.TimelineRepair=new TimelineRepairReport {OriginalSeconds=original.Duration,RepairedSeconds=m.Duration,RemovedSeconds=Math.Max(0,original.Duration-m.Duration)};

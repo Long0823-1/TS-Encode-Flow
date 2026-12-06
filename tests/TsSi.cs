@@ -40,6 +40,13 @@ static partial class Tests {
   Check(StationLogos.Find(data,job)?.EndsWith(legacy+"-v0001.lgd")==true,"legacy zero-network LGD is found after station info resolves");
   Check(StationLogos.Read(data,job).Area?.X==1700,"legacy zero-network logo area is found after station info resolves");
  }
+ static void ToolSelectTests() {
+  var ffmpeg=ToolInstaller.Packages.Single(p=>p.Id=="ffmpeg");
+  string[] assets={"checksums.sha256","ffmpeg-master-latest-win64-gpl.zip","ffmpeg-master-latest-win64-gpl-shared.zip","ffmpeg-n8.1-latest-win64-gpl-8.1.zip","ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip","ffmpeg-n9.1-latest-win64-gpl-9.1.zip","ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip","ffmpeg-n9.1-latest-winarm64-gpl-9.1.zip","ffmpeg-n9.1-latest-linux64-gpl-9.1.tar.xz"};
+  Check(ToolInstaller.SelectAsset(ffmpeg.Repo,assets,ffmpeg.Pattern)=="ffmpeg-n9.1-latest-win64-gpl-9.1.zip","FFmpeg asset selection picks newest stable win64 gpl build");
+  bool rejected=false;try{ToolInstaller.SelectAsset("x/y",new[]{"a.zip","b.zip"},@".*\.zip$");}catch(InvalidDataException){rejected=true;}
+  Check(rejected,"ambiguous tool assets without versions are still rejected");
+ }
  static byte[] Section(byte tableId,List<byte> body) {
   int length=body.Count+4;
   var s=new List<byte>{tableId,(byte)(0xB0|(length>>8)),(byte)length};

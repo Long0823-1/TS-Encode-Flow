@@ -113,6 +113,7 @@ static partial class Tests {
    NameConditionTests();
    VaapiTests(root);
    TsSiTests(root);
+   ToolSelectTests();
    DelogoTests(root);
    LinuxCmDelogoTests(root);
    M2tsTests(root);

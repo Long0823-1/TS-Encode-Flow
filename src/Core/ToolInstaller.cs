@@ -24,7 +24,7 @@ namespace TsEncodeFlow {
  }
  public static class ToolInstaller {
   public static readonly ToolPackage[] Packages={
-   new("ffmpeg","FFmpeg / ffprobe","BtbN/FFmpeg-Builds",@"^ffmpeg-n9\.0-latest-win64-gpl-9\.0\.zip$","ffmpeg.exe","Ffmpeg","GPLビルド。付属ライブラリの条件も配布文書を参照。"),
+   new("ffmpeg","FFmpeg / ffprobe","BtbN/FFmpeg-Builds",@"^ffmpeg-n\d+\.\d+-latest-win64-gpl-\d+\.\d+\.zip$","ffmpeg.exe","Ffmpeg","GPLビルド。付属ライブラリの条件も配布文書を参照。"),
    new("nvenc","NVEncC · NVIDIA","rigaya/NVEnc",@"^NVEncC_.*_x64\.7z$","NVEncC64.exe","Nvenc","本体・同梱ライブラリで条件が異なります。配布文書を参照。"),
    new("vceenc","VCEEncC · AMD","rigaya/VCEEnc",@"^VCEEncC_.*_x64\.7z$","VCEEncC64.exe","Vceenc","本体・同梱ライブラリで条件が異なります。配布文書を参照。"),
    new("qsvenc","QSVEncC · Intel","rigaya/QSVEnc",@"^QSVEncC_.*_x64\.7z$","QSVEncC64.exe","Qsvenc","本体・同梱ライブラリで条件が異なります。配布文書を参照。"),
@@ -45,9 +45,22 @@ namespace TsEncodeFlow {
    else path="/releases/latest";
    using var response=await Http.GetAsync("https://api.github.com/repos/"+repo+path,token);response.EnsureSuccessStatusCode();
    using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
-   var matches=json.RootElement.GetProperty("assets").EnumerateArray().Where(x=>System.Text.RegularExpressions.Regex.IsMatch(x.GetProperty("name").GetString(),pattern)).ToList();
-   if(matches.Count!=1)throw new InvalidDataException(repo+"：対応する配布ファイルを一意に選べません。配布元を確認してください。");
-   var a=matches[0];return(json.RootElement.GetProperty("tag_name").GetString(),a.GetProperty("name").GetString(),a.GetProperty("browser_download_url").GetString(),a.TryGetProperty("digest",out var d)?d.GetString():null);
+   var assets=json.RootElement.GetProperty("assets").EnumerateArray().ToList();
+   string chosen=SelectAsset(repo,assets.Select(x=>x.GetProperty("name").GetString()),pattern);
+   var a=assets.First(x=>x.GetProperty("name").GetString()==chosen);
+   return(json.RootElement.GetProperty("tag_name").GetString(),a.GetProperty("name").GetString(),a.GetProperty("browser_download_url").GetString(),a.TryGetProperty("digest",out var d)?d.GetString():null);
+  }
+  public static string SelectAsset(string repo,IEnumerable<string> names,string pattern) {
+   var matches=names.Where(name=>System.Text.RegularExpressions.Regex.IsMatch(name,pattern)).ToList();
+   if(matches.Count==1)return matches[0];
+   if(matches.Count>1) {
+    var versioned=matches.Select(name=>{var m=System.Text.RegularExpressions.Regex.Match(name,@"n(\d+)\.(\d+)");return (Name:name,Version:m.Success?(int.Parse(m.Groups[1].Value),int.Parse(m.Groups[2].Value)):(-1,-1));}).ToList();
+    if(versioned.All(x=>x.Version.Item1>=0)) {
+     var best=versioned.OrderByDescending(x=>x.Version).ToList();
+     if(best.Count==1||best[0].Version!=best[1].Version)return best[0].Name;
+    }
+   }
+   throw new InvalidDataException(repo+"：対応する配布ファイルを一意に選べません。配布元を確認してください。");
   }
   static async Task<string> Download(string url,string file,string digest,CancellationToken token,Action<string> progress) {
    if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||uri.Scheme!="https"||uri.Host!="github.com")throw new InvalidDataException("許可されていない配布URLです。");

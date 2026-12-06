@@ -27,7 +27,17 @@ namespace TsEncodeFlow {
     j.Signal=Store.Load(report,()=>new SignalReport());if(j.Signal.Fingerprint!=fingerprint||j.Signal.VideoIndex!=j.Metadata.VideoIndex||j.Signal.AudioIndices!=string.Join(",",j.Metadata.AudioTracks.Select(x=>x.Index))){j.Signal=await SignalDiagnostics.Analyze(j.Input,j.Metadata,settings,token,log);Store.Save(report,j.Signal);}changed();
    }
    await TimelineRepair.Prepare(j,settings,dataFolder,token,log,changed);
-   j.Message="CM区間を確認中";changed();await Commercials.Prepare(j,settings,dataFolder,token,log,changed);
+   j.Message="CM区間を確認中";changed();
+   try{await Commercials.Prepare(j,settings,dataFolder,token,log,changed);}
+   catch(TimelineGapException e)when(!j.Preset.RepairTimeline) {
+    // Mid-recording starts and dropped segments leave forward timestamp
+    // jumps. Rather than failing the job, remux once through the existing
+    // timeline repair (stream copy, gaps closed) and analyze that instead.
+    log("時間軸の不連続を検出しました。時刻補正してCM解析をやり直します。詳細："+e.Message);
+    j.Preset.RepairTimeline=true;j.Commercials=null;
+    await TimelineRepair.Prepare(j,settings,dataFolder,token,log,changed);
+    j.Message="CM区間を確認中";changed();await Commercials.Prepare(j,settings,dataFolder,token,log,changed);
+   }
    var keep=Commercials.Keep(j);double expectedDuration=Commercials.Duration(j);
    j.Message="逆テレシネを判定中";changed();j.Telecine=await Telecine.Analyze(j,settings,token,log);changed();
    string subtitle=await Subtitles.Prepare(j,settings,dataFolder,token,log,changed);

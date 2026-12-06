@@ -59,8 +59,8 @@ static partial class Tests {
   CmAnalysis.ValidateTimeline(Enumerable.Range(0,600).Select(i=>i/30d).ToArray(),600,m);
   bool badTimeline=false;try{CmAnalysis.ValidateTimeline(new[]{0d,1d},2,m);}catch(InvalidDataException){badTimeline=true;}Check(badTimeline,"changed CM frame timeline stops automatic cut");
   var brokenTimes=Enumerable.Range(0,300).Select(i=>i/30d+(i>=120?383:0)+(i>=200?1089:0)).ToArray();var brokenMetadata=new Metadata {Fps=30,Duration=1482,VideoStart=123};string gapMessage="";
-  try{CmAnalysis.ValidateTimeline(brokenTimes,brokenTimes.Length,brokenMetadata);}catch(InvalidDataException e){gapMessage=e.Message;}
-  Check(gapMessage.Contains("2か所")&&gapMessage.Contains("1472.000秒")&&gapMessage.Contains("最大の飛び")&&brokenMetadata.VideoStart==123,"real discontinuities report gap locations and total without changing source timing or enabling unsafe CM cuts");
+  bool gapTyped=false;try{CmAnalysis.ValidateTimeline(brokenTimes,brokenTimes.Length,brokenMetadata);}catch(TimelineGapException e){gapTyped=true;gapMessage=e.Message;}
+  Check(gapTyped&&gapMessage.Contains("2か所")&&gapMessage.Contains("1472.000秒")&&gapMessage.Contains("最大の飛び")&&brokenMetadata.VideoStart==123,"real discontinuities report gap locations and total without changing source timing or enabling unsafe CM cuts");
   bool traversal=false;try{ToolInstaller.SafeEntry(root,"../escape.exe");}catch(InvalidDataException){traversal=true;}Check(traversal,"download archive traversal rejected");
 
  }

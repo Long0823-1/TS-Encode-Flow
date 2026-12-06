@@ -37,7 +37,24 @@ namespace TsEncodeFlow {
   }
   public static Metadata Geometry(StationLogo station){var parsed=Describe(station.Key);if(station.Width!=parsed.Width||station.Height!=parsed.Height)throw new ArgumentException("登録先の元解像度が局キーと一致しません。");return new Metadata {Width=parsed.Width,Height=parsed.Height};}
   public static List<string> Files(string data,string key) {Describe(key);string folder=Folder(data);if(!Directory.Exists(folder))return new();return Directory.EnumerateFiles(folder,key+"-v????.lgd").Where(p=>Regex.IsMatch(Path.GetFileName(p),"^"+Regex.Escape(key)+@"-v\d{4}\.lgd$",RegexOptions.IgnoreCase)).OrderByDescending(p=>p,StringComparer.Ordinal).ToList();}
-  public static string Find(string data,Job job)=>Find(data,Key(job));
+  public static string Find(string data,Job job) {
+   string found=Find(data,Key(job));if(found!=null)return found;
+   string legacy=LegacyKey(data,job,"-v????.lgd");return legacy==null?null:Find(data,legacy);
+  }
+  // 局情報をTSから取得できなかった時代は NetworkId=0 のキーで登録されていた。
+  // 同じ TransportId/ServiceId/解像度の旧キーが1件だけある場合に限り、それを指す。
+  static string LegacyKey(string data,Job job,string suffixPattern) {
+   var m=job.Metadata;if(m==null||m.NetworkId==0)return null;
+   string folder=Folder(data);if(!Directory.Exists(folder))return null;
+   string prefix="0-"+m.TransportId+"-"+m.ServiceId+"-"+m.Width+"x"+m.Height;
+   var keys=new HashSet<string>(StringComparer.Ordinal);
+   foreach(string path in Directory.EnumerateFiles(folder,prefix+"*"+suffixPattern)) {
+    string name=Path.GetFileName(path);
+    var match=Regex.Match(name,"^("+Regex.Escape(prefix)+"(?:-[A-Fa-f0-9]{16})?)"+(suffixPattern.EndsWith(".lgd")?"-v\\d{4}\\.lgd":"\\.area\\.json")+"$",RegexOptions.IgnoreCase);
+    if(match.Success)keys.Add(match.Groups[1].Value);
+   }
+   return keys.Count==1?keys.First():null;
+  }
   public static string Find(string data,string key) {
    Describe(key);string folder=Folder(data),manifest=Path.Combine(folder,key+".latest");
    try {if(File.Exists(manifest)) {
@@ -47,7 +64,17 @@ namespace TsEncodeFlow {
    if(!Directory.Exists(folder))return null;
    return Files(data,key).FirstOrDefault(p=>new FileInfo(p).Length>0);
   }
-  public static StationLogo Read(string data,Job job)=>Store.Load(Path.Combine(Folder(data),Key(job)+".area.json"),()=>new StationLogo {Key=Key(job),Channel=job.Metadata.Channel,Width=job.Metadata.Width,Height=job.Metadata.Height});
+  public static StationLogo Read(string data,Job job) {
+   string key=Key(job);
+   var entry=Store.Load(Path.Combine(Folder(data),key+".area.json"),()=>new StationLogo {Key=key,Channel=job.Metadata.Channel,Width=job.Metadata.Width,Height=job.Metadata.Height});
+   if(entry.Area!=null)return entry;
+   string legacy=LegacyKey(data,job,".area.json");
+   if(legacy!=null) {
+    var old=Store.Load(Path.Combine(Folder(data),legacy+".area.json"),()=>new StationLogo());
+    if(old.Area!=null){old.Key=key;return old;}
+   }
+   return entry;
+  }
   public static List<StationLogo> List(string data) {
    var result=new Dictionary<string,StationLogo>(StringComparer.Ordinal);string folder=Folder(data);if(!Directory.Exists(folder))return result.Values.ToList();
    foreach(string path in Directory.EnumerateFiles(folder,"*.area.json")) {var entry=Store.Load<StationLogo>(path,()=>new StationLogo());if(entry!=null&&entry.Key==Path.GetFileName(path).Replace(".area.json","")){var parsed=Describe(entry.Key);entry.Width=parsed.Width;entry.Height=parsed.Height;result[entry.Key]=entry;}}

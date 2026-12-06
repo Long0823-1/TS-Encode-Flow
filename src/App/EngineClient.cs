@@ -3,6 +3,7 @@ using TsEncodeFlow;
 namespace EncodeFlow.App;
 sealed class EngineClient {
  public string Data {get;}
+ public bool FirstLaunch {get;}
  public Settings Settings {get;}
  public string Worker {get;}
  public List<Job> Jobs {get;private set;}=[];
@@ -10,7 +11,7 @@ sealed class EngineClient {
  public Preset Selected=>Settings.Presets[Math.Clamp(Settings.SelectedPreset,0,Settings.Presets.Count-1)];
  public EngineClient() {
   var args=Environment.GetCommandLineArgs();int index=Array.IndexOf(args,"--data");Data=index>=0&&index+1<args.Length?Path.GetFullPath(args[index+1]):Integration.DataFolder;
-  Pixel.DiagnosticsData=Data;Directory.CreateDirectory(Data);Settings=Integration.LoadSettings(Data);Save();Worker=FindWorker();Refresh();
+  Pixel.DiagnosticsData=Data;Directory.CreateDirectory(Data);FirstLaunch=!File.Exists(Path.Combine(Data,"settings.json"));Settings=Integration.LoadSettings(Data);Save();Worker=FindWorker();Refresh();
  }
  static string FindWorker() {
   string production=Integration.WorkerExe(AppContext.BaseDirectory);if(File.Exists(production))return production;

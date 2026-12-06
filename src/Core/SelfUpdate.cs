@@ -59,7 +59,7 @@ namespace TsEncodeFlow {
      token.ThrowIfCancellationRequested();expanded+=entry.Length;if(expanded>4L*1024*1024*1024)throw new InvalidDataException("更新の展開容量が大きすぎます。");
      if(((entry.ExternalAttributes>>16)&0xF000)==0xA000)throw new InvalidDataException("更新ZIPにリンクが含まれています。");
      string path=ToolInstaller.SafeEntry(staging,entry.FullName);
-     if(entry.FullName.EndsWith("/")){Directory.CreateDirectory(path);}else{Directory.CreateDirectory(Path.GetDirectoryName(path));entry.ExtractToFile(path,false);}
+     if(entry.FullName.EndsWith("/")||entry.FullName.EndsWith("\\")){Directory.CreateDirectory(path);}else{Directory.CreateDirectory(Path.GetDirectoryName(path));entry.ExtractToFile(path,false);}
      extracted++;if((DateTime.UtcNow-last).TotalMilliseconds>200||extracted==archive.Entries.Count){progress?.Invoke("更新ファイルを展開中："+extracted+" / "+archive.Entries.Count);last=DateTime.UtcNow;}
     }}
     progress?.Invoke("展開した更新ファイルを確認中…");

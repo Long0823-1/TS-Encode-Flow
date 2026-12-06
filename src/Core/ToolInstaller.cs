@@ -94,7 +94,7 @@ namespace TsEncodeFlow {
    try {
     string hash=await Download(asset.Url,archive,asset.Digest,token,progress);progress("展開しています…");
     if(asset.Name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase)) {
-     using var zip=ZipFile.OpenRead(archive);foreach(var entry in zip.Entries){token.ThrowIfCancellationRequested();string path=SafeEntry(contents,entry.FullName);if(entry.FullName.EndsWith("/")){Directory.CreateDirectory(path);continue;}Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));entry.ExtractToFile(path);}
+     using var zip=ZipFile.OpenRead(archive);foreach(var entry in zip.Entries){token.ThrowIfCancellationRequested();string path=SafeEntry(contents,entry.FullName);if(entry.FullName.EndsWith("/")||entry.FullName.EndsWith("\\")){Directory.CreateDirectory(path);continue;}Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));entry.ExtractToFile(path);}
     }else {
      string extractor=await Extractor(data,token,progress);var listing=await Processes.Run(extractor,new[]{"l","-slt","-sccUTF-8",archive},token);
      if(listing.ExitCode!=0)throw new InvalidDataException("7z一覧の読み込みに失敗しました。");

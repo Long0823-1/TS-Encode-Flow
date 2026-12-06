@@ -163,13 +163,20 @@ static class Program {
      if(job==null)continue;
      if(job.State==State.Completed) {
       string log=File.Exists(job.LogFile)?File.ReadAllText(job.LogFile):"";
+      string invert=log.Split('\n').FirstOrDefault(l=>l.Contains("ロゴ消し済み映像を作成しました"))?.Trim()??"";
       string line=log.Split('\n').FirstOrDefault(l=>l.Contains("ロゴ消し（ffmpeg delogo）範囲："))?.Trim()??"";
-      if(line.Length==0)throw new InvalidOperationException("ジョブログに delogo 範囲の記録がありません。");
-      int at=job.Command.IndexOf("delogo=x=",StringComparison.Ordinal);
-      if(at<0)throw new InvalidOperationException("ffmpegコマンドに delogo フィルタがありません。");
       Console.WriteLine("変換完了："+job.Output);
-      Console.WriteLine("ジョブログ："+line);
-      Console.WriteLine("ffmpegコマンド：…"+job.Command.Substring(at,Math.Min(44,job.Command.Length-at))+"…");
+      if(invert.Length>0) {
+       Console.WriteLine("ロゴ消し経路：LGD逆算合成（AviSynth + DelogoHD）");
+       Console.WriteLine("ジョブログ："+invert);
+      }else {
+       if(line.Length==0)throw new InvalidOperationException("ジョブログに delogo の記録がありません。");
+       int at=job.Command.IndexOf("delogo=x=",StringComparison.Ordinal);
+       if(at<0)throw new InvalidOperationException("ffmpegコマンドに delogo フィルタがありません。");
+       Console.WriteLine("ロゴ消し経路：ffmpeg delogo 補間（範囲のみ）");
+       Console.WriteLine("ジョブログ："+line);
+       Console.WriteLine("ffmpegコマンド：…"+job.Command.Substring(at,Math.Min(44,job.Command.Length-at))+"…");
+      }
       Console.WriteLine("SMOKE-LOGOFIX-CONVERT OK");
       return 0;
      }

@@ -65,6 +65,44 @@ namespace TsEncodeFlow {
     return new ProcessResult {ExitCode=p.ExitCode,Output=output.ToString(),Error=error.ToString()};
    }
   }
+  // 前段の標準出力を後段の標準入力へ流すパイプライン（LinuxのAvsPipe→ffmpeg等）。
+  // 両プロセスの標準エラーはログへ流し、キャンセル時は両方を止める。
+  // 後段が先に失敗した場合は前段を止め、後段の終了コードを結果として返す。
+  public static async Task<ProcessResult> RunPipeline(string exe1,IEnumerable<string> args1,string exe2,IEnumerable<string> args2,CancellationToken cancellation,Action<string> log=null,int timeoutSeconds=0,string workingDirectory=null) {
+   if(!File.Exists(exe1))throw new FileNotFoundException("ツールが見つかりません。",exe1);
+   if(!File.Exists(exe2))throw new FileNotFoundException("ツールが見つかりません。",exe2);
+   using var p1=new Process {StartInfo=new ProcessStartInfo(exe1,string.Join(" ",System.Linq.Enumerable.Select(args1,Quote))) {UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardErrorEncoding=Encoding.UTF8,WorkingDirectory=workingDirectory??Path.GetDirectoryName(exe1)}};
+   using var p2=new Process {StartInfo=new ProcessStartInfo(exe2,string.Join(" ",System.Linq.Enumerable.Select(args2,Quote))) {UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8,WorkingDirectory=workingDirectory??Path.GetDirectoryName(exe2)}};
+   ToolPath(p1.StartInfo,exe1);ToolPath(p2.StartInfo,exe2);
+   using var job=new ChildJob();using var timeout=new CancellationTokenSource();using var linked=CancellationTokenSource.CreateLinkedTokenSource(cancellation,timeout.Token);
+   if(timeoutSeconds>0)timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+   var error=new StringBuilder();object sync=new object();
+   void OnError(object sender,DataReceivedEventArgs e){if(e.Data==null)return;lock(sync){if(error.Length<2*1024*1024)error.AppendLine(e.Data);log?.Invoke(e.Data);}}
+   p1.ErrorDataReceived+=OnError;p2.ErrorDataReceived+=OnError;
+   p2.OutputDataReceived+=(sender,e)=>{if(e.Data==null)return;lock(sync)log?.Invoke(e.Data);};
+   p1.Start();job.Assign(p1);p2.Start();job.Assign(p2);
+   p1.BeginErrorReadLine();p2.BeginErrorReadLine();p2.BeginOutputReadLine();
+   using var cancelled=linked.Token.Register(()=>{job.Kill();try{if(!p1.HasExited)p1.Kill();}catch(InvalidOperationException){}try{if(!p2.HasExited)p2.Kill();}catch(InvalidOperationException){}});
+   var ended1=Task.Run(()=>p1.WaitForExit());var ended2=Task.Run(()=>p2.WaitForExit());
+   try{
+    await p1.StandardOutput.BaseStream.CopyToAsync(p2.StandardInput.BaseStream,linked.Token);
+    p2.StandardInput.Close();
+    await Task.WhenAll(ended1,ended2);
+   }catch(IOException)when(!cancellation.IsCancellationRequested&&!timeout.IsCancellationRequested){
+    // 後段が先に終了してパイプが切れた場合。後段の終了コードを結果にする。
+    try{if(!p1.HasExited)p1.Kill();}catch(InvalidOperationException){}
+    try{await Task.WhenAll(ended1,ended2);}catch{}
+    return new ProcessResult {ExitCode=p2.ExitCode!=0?p2.ExitCode:1,Output="",Error=error.ToString()};
+   }catch{
+    job.Kill();try{await Task.WhenAll(ended1,ended2);}catch{}
+    cancellation.ThrowIfCancellationRequested();
+    if(timeout.IsCancellationRequested)throw new TimeoutException(Path.GetFileName(exe2)+"がタイムアウトしました。");
+    throw;
+   }
+   cancellation.ThrowIfCancellationRequested();
+   if(timeout.IsCancellationRequested)throw new TimeoutException(Path.GetFileName(exe2)+"がタイムアウトしました。");
+   return new ProcessResult {ExitCode=p2.ExitCode!=0?p2.ExitCode:p1.ExitCode,Output="",Error=error.ToString()};
+  }
  }
  // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE also stops encoder muxer children on cancellation/exit.
  sealed class ChildJob:IDisposable {

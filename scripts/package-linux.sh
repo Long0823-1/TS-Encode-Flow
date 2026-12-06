@@ -66,9 +66,20 @@ for base in "$STAGE/app" "$STAGE/app/Worker"; do
   ln -s "$up/tools/cm/bin/join_logo_scp"  "$t/join_logo_scp"
   ln -s "$up/tools/cm/bin/logoframe"      "$t/logoframe"
   ln -s "$up/tools/cm/bin/libavisynth.so" "$t/libavisynth.so"
+  ln -s "$up/tools/cm/bin/libavisynth.so" "$t/libavisynth.so.14"
   ln -s "$up/tools/cm/bin/plugins64"      "$t/plugins64"
   ln -s "$cmroot/bin/logoframe"           "$t/CmLogo/logoframe"
   ln -s "$cmroot/bin/libavisynth.so"      "$t/CmLogo/libavisynth.so"
+done
+# ロゴ消し部品（AvsPipe + DelogoHD互換プラグイン）。ソースが新しい場合は作り直す。
+if [ ! -x build/native/Release/AvsPipe ] || [ ! -f build/native/Release/libDelogoHD.so ] || [ native/avs/AvsPipe.c -nt build/native/Release/AvsPipe ] || [ native/delogo/DelogoHD.c -nt build/native/Release/libDelogoHD.so ]; then
+  echo "== ロゴ消し部品をビルド =="
+  scripts/build-delogo.sh "$CM_SRC"
+fi
+for base in "$STAGE/app" "$STAGE/app/Worker"; do
+  cp build/native/Release/AvsPipe "$base/Tools/AvsPipe"
+  cp build/native/Release/libDelogoHD.so "$base/Tools/libDelogoHD.so"
+  chmod +x "$base/Tools/AvsPipe"
 done
 ln -s "tools/cm/JL"    "$STAGE/app/JL"
 ln -s "../tools/cm/JL" "$STAGE/app/Worker/JL"

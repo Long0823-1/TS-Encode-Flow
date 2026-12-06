@@ -59,9 +59,9 @@ namespace TsEncodeFlow {
    j.DelogoInput="";
    LogoArea delogoArea=null;
    if(j.Preset.RemoveLogo) {
-    if(OperatingSystem.IsWindows())j.DelogoInput=await Delogo.Prepare(j,settings,dataFolder,token,log,changed);
+    if(OperatingSystem.IsWindows()||Delogo.HasLogo(dataFolder,j,settings))j.DelogoInput=await Delogo.Prepare(j,settings,dataFolder,token,log,changed);
     else {
-     // LinuxではDelogoHD/AviSynth経路が使えないため、エンコードのフィルタ列でffmpeg delogoを適用する（VA-APIではhwuploadより前段）。
+     // LGDがなく範囲だけ登録されている場合は逆算できないため、エンコードのフィルタ列でffmpeg delogoの補間を適用する（VA-APIではhwuploadより前段）。
      if(AdvancedOptions.Enabled(j.Preset))throw new InvalidDataException("Linuxでは詳細パイプラインとロゴ消しの併用は未対応です。通常パイプラインで実行してください。");
      if(j.Preset.Engine!=Engine.CPU&&j.Preset.Engine!=Engine.Vaapi)throw new InvalidDataException("Linuxでのロゴ消しはCPUまたはVA-APIエンコードでのみ利用できます。");
      delogoArea=Delogo.ResolveArea(dataFolder,j,settings);log("ロゴ消し（ffmpeg delogo）範囲："+delogoArea);

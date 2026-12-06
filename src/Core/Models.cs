@@ -206,7 +206,7 @@ namespace TsEncodeFlow {
    if(!File.Exists(s.Nvenc))s.Nvenc=win?FindTool("NVEncC64.exe","NVEncC.exe"):FindTool("NVEncC64.exe","NVEncC.exe","NVEncC64","NVEncC");if(!File.Exists(s.Vceenc))s.Vceenc=win?FindTool("VCEEncC64.exe","VCEEncC.exe"):FindTool("VCEEncC64.exe","VCEEncC.exe","VCEEncC64","VCEEncC");if(!File.Exists(s.Qsvenc))s.Qsvenc=win?FindTool("QSVEncC64.exe","QSVEncC.exe"):FindTool("QSVEncC64.exe","QSVEncC.exe","QSVEncC64","QSVEncC");
    if(!File.Exists(s.EpgDll))s.EpgDll=FindTool("EpgDataCap3.dll");
    if(!File.Exists(s.CaptionTool))s.CaptionTool=win?FindTool("CaptionProbe.exe"):FindTool("CaptionProbe.exe","CaptionProbe");
-   if(!File.Exists(s.DelogoPlugin))s.DelogoPlugin=FindTool("DelogoHD.dll");
+   if(!File.Exists(s.DelogoPlugin))s.DelogoPlugin=win?FindTool("DelogoHD.dll"):FindTool("libDelogoHD.so","DelogoHD.dll");
    if(!OperatingSystem.IsWindows()){if(!File.Exists(s.ChapterExe))s.ChapterExe=FindTool("chapter_exe");if(!File.Exists(s.LogoFrame))s.LogoFrame=FindTool("logoframe");}
   }
   public static string Fingerprint(string file) {var f=new FileInfo(file);return f.FullName.ToUpperInvariant()+"|"+f.Length+"|"+f.LastWriteTimeUtc.Ticks;}

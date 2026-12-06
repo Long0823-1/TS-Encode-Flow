@@ -22,7 +22,13 @@ namespace TsEncodeFlow {
    if(string.IsNullOrWhiteSpace(logo)||!File.Exists(logo))throw new InvalidDataException("透過ロゴ消しには登録済み局ロゴ（LGD）が必要です。ロゴ管理で局ロゴを登録するか、設定でロゴLGDを指定してください。");
    LogoCandidates.Read(logo,job.Metadata);return logo;
   }
-  // Linux経路: DelogoHDの逆算合成は行わず、ffmpegのdelogoフィルタで補間する。矩形はWindows経路と同じ入力（LGDヘッダー、なければ登録済みロゴ範囲）から得る。
+  // LGD（ロゴの不透明度と色）が使えるか。使える場合はWindows/Linuxとも逆算合成（Prepare）を使う。
+  public static bool HasLogo(string data,Job job,Settings settings) {
+   string logo=!string.IsNullOrWhiteSpace(settings.CmLogo)?settings.CmLogo:StationLogos.Find(data,job);
+   return !string.IsNullOrWhiteSpace(logo)&&File.Exists(logo);
+  }
+  // 範囲だけが登録されていてLGDがない場合の代替: ffmpegのdelogoフィルタで補間する。
+  // 矩形はLGDヘッダー、なければ登録済みロゴ範囲から得る。
   public static LogoArea ResolveArea(string data,Job job,Settings settings) {
    string logo=!string.IsNullOrWhiteSpace(settings.CmLogo)?settings.CmLogo:StationLogos.Find(data,job);
    if(!string.IsNullOrWhiteSpace(logo)&&File.Exists(logo)) {var bitmap=LogoCandidates.Read(logo,job.Metadata);return new LogoArea {X=bitmap.X,Y=bitmap.Y,Width=bitmap.Width,Height=bitmap.Height};}
@@ -121,11 +127,11 @@ namespace TsEncodeFlow {
   // logoframe を実行してロゴ表示区間を得る。ツール不足・検出失敗時は null（全編適用へフォールバック）。
   static async Task<List<LogoSegment>> ScanSegments(Job job,Settings settings,string data,string scanScript,string runtimeLsmash,string folder,CancellationToken token,Action<string> log) {
    string logoExe=settings.LogoFrame;
-   string bundled=Path.Combine(AppContext.BaseDirectory,"Tools","CmLogo","logoframe.exe"),managed=Path.GetFullPath(Path.Combine(data,"Tools","logoframe"))+Path.DirectorySeparatorChar;
+   string bundled=Path.Combine(AppContext.BaseDirectory,"Tools","CmLogo",OperatingSystem.IsWindows()?"logoframe.exe":"logoframe"),managed=Path.GetFullPath(Path.Combine(data,"Tools","logoframe"))+Path.DirectorySeparatorChar;
    if(File.Exists(bundled)&&(string.IsNullOrWhiteSpace(logoExe)||Path.GetFullPath(logoExe).StartsWith(managed,StringComparison.OrdinalIgnoreCase)))logoExe=bundled;
    if(!File.Exists(logoExe)) {log("logoframeがないためロゴ区間検出を省略し、全編にロゴ消しを適用します。");return null;}
    string bin=Path.GetDirectoryName(settings.ChapterExe);
-   string runtime=Path.GetDirectoryName(logoExe);foreach(string dll in new[]{"AviSynth.dll","vcruntime140.dll","msvcp140.dll"}){string source=Path.Combine(bin,dll);if(File.Exists(source)&&!File.Exists(Path.Combine(runtime,dll)))File.Copy(source,Path.Combine(runtime,dll));}
+   string runtime=Path.GetDirectoryName(logoExe);foreach(string dll in OperatingSystem.IsWindows()?new[]{"AviSynth.dll","vcruntime140.dll","msvcp140.dll"}:new[]{"libavisynth.so"}){string source=Path.Combine(bin,dll);if(File.Exists(source)&&!File.Exists(Path.Combine(runtime,dll)))File.Copy(source,Path.Combine(runtime,dll));}
    string logoOutput=Path.Combine(folder,"delogo-logo.txt");
    string logoPath=ResolveLogoPath(job,settings,data);
    if(string.IsNullOrWhiteSpace(logoPath)||!File.Exists(logoPath))return null;
@@ -140,11 +146,15 @@ namespace TsEncodeFlow {
   static string ResolveLogoPath(Job job,Settings settings,string data)=>!string.IsNullOrWhiteSpace(settings.CmLogo)?settings.CmLogo:StationLogos.Find(data,job);
   public static async Task<string> Prepare(Job job,Settings settings,string data,CancellationToken token,Action<string> log,Action changed) {
    string logo=ResolveLogo(data,job,settings);
+   bool windows=OperatingSystem.IsWindows();
    string plugin=settings.DelogoPlugin;
-   if(!File.Exists(plugin))throw new FileNotFoundException("DelogoHDプラグインがありません。ツール設定で「ロゴ消し · DelogoHD」をダウンロードして適用してください。",plugin);
+   if(!windows&&!File.Exists(plugin))plugin=Store.FindTool("libDelogoHD.so");
+   if(!File.Exists(plugin))throw new FileNotFoundException(windows?"DelogoHDプラグインがありません。ツール設定で「ロゴ消し · DelogoHD」をダウンロードして適用してください。":"DelogoHDプラグイン（libDelogoHD.so）がありません。パッケージを再インストールしてください。",plugin);
    string bin=string.IsNullOrWhiteSpace(settings.ChapterExe)?"":Path.GetDirectoryName(settings.ChapterExe);
-   string lsmash=bin==""?"":Path.Combine(bin,"plugins64","LSMASHSource.dll"),avisynth=bin==""?"":Path.Combine(bin,"AviSynth.dll");
-   if(lsmash==""||!File.Exists(lsmash)||!File.Exists(avisynth))throw new FileNotFoundException("CM解析用のAviSynth／L-SMASHがありません。ツール設定でCM解析コンポーネントをダウンロードして適用してください。",lsmash);
+   string lsmash=bin==""?"":Path.Combine(bin,"plugins64",windows?"LSMASHSource.dll":"libLSMASHSource.so"),avisynth=bin==""?"":Path.Combine(bin,windows?"AviSynth.dll":"libavisynth.so");
+   if(lsmash==""||!File.Exists(lsmash)||!File.Exists(avisynth))throw new FileNotFoundException(windows?"CM解析用のAviSynth／L-SMASHがありません。ツール設定でCM解析コンポーネントをダウンロードして適用してください。":"CM解析用のAviSynth／L-SMASHがありません。パッケージを再インストールしてください。",lsmash);
+   string avsPipe=windows?"":Store.FindTool("AvsPipe");
+   if(!windows&&!File.Exists(avsPipe))throw new FileNotFoundException("AviSynth実行ツール（AvsPipe）がありません。パッケージを再インストールしてください。",avsPipe);
    string sourceFingerprint=Store.Fingerprint(job.MediaInput);
    var trimFrames=TrimFrames(job);
    var keepRanges=Commercials.Keep(job);
@@ -159,11 +169,12 @@ namespace TsEncodeFlow {
    StorageSpace.Require(output);job.Message="透過ロゴを除去中（AviSynth + DelogoHD）";changed();
    // Private AviSynth runtime: host exe + runtime + plugins in one folder, like logoframe.
    string runtime=Path.Combine(folder,"delogo-runtime");Directory.CreateDirectory(runtime);
-   foreach(string dll in new[]{"AviSynth.dll","vcruntime140.dll","msvcp140.dll"}){string source=Path.Combine(bin,dll);if(File.Exists(source))File.Copy(source,Path.Combine(runtime,dll),true);}
-   string runtimeLsmash=Path.Combine(runtime,"LSMASHSource.dll"),runtimePlugin=Path.Combine(runtime,"DelogoHD.dll");
+   foreach(string dll in windows?new[]{"AviSynth.dll","vcruntime140.dll","msvcp140.dll"}:new[]{"libavisynth.so"}){string source=Path.Combine(bin,dll);if(File.Exists(source))File.Copy(source,Path.Combine(runtime,dll),true);}
+   if(!windows&&File.Exists(avisynth))File.Copy(avisynth,Path.Combine(runtime,"libavisynth.so.14"),true);
+   string runtimeLsmash=Path.Combine(runtime,windows?"LSMASHSource.dll":"libLSMASHSource.so"),runtimePlugin=Path.Combine(runtime,windows?"DelogoHD.dll":"libDelogoHD.so");
    File.Copy(lsmash,runtimeLsmash,true);File.Copy(plugin,runtimePlugin,true);
    Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-   var encoding=Encoding.GetEncoding(932,EncoderFallback.ExceptionFallback,DecoderFallback.ExceptionFallback);
+   var encoding=windows?Encoding.GetEncoding(932,EncoderFallback.ExceptionFallback,DecoderFallback.ExceptionFallback):new UTF8Encoding(false);
    // L-SMASH writes its .lwi next to the source; build it once, keep a private copy, restore any pre-existing sidecar.
    string privateIndex=Path.Combine(folder,"delogo-index.lwi");
    bool rebuildIndex=!File.Exists(privateIndex)||Store.Load(receiptFile,()=>new DelogoReceipt()).Source!=key;
@@ -187,12 +198,17 @@ namespace TsEncodeFlow {
     using var lease=await CmIndex.Lock(job.MediaInput,token);
     bool hadIndex=File.Exists(sharedIndex);if(hadIndex)File.Move(sharedIndex,backup);
     try {
-     // The AviSynth script is opened with FFmpeg's built-in AviSynth demuxer.
-     var info=await Processes.Run(settings.Ffmpeg,new[]{"-hide_banner","-nostdin","-v","error","-i",probeScript,"-frames:v","1","-f","null","-"},token,log,0,runtime);
+     // The AviSynth script is opened with the FFmpeg built-in AviSynth demuxer on
+     // Windows. On Linux that demuxer cannot host the L-SMASH source in this
+     // environment, so the bundled AvsPipe host evaluates the script instead
+     // (0 frames: index creation happens while the source filter is built).
+     var info=windows
+      ?await Processes.Run(settings.Ffmpeg,new[]{"-hide_banner","-nostdin","-v","error","-i",probeScript,"-frames:v","1","-f","null","-"},token,log,0,runtime)
+      :await Processes.Run(avsPipe,new[]{probeScript,"0"},token,log,0,runtime);
      if(info.ExitCode!=0) {
       string detail=(string.IsNullOrWhiteSpace(info.Error)?info.Output:info.Error);
       string tail=string.IsNullOrWhiteSpace(detail)?"(出力なし)":Converter.Tail(detail.Trim());
-      throw new InvalidDataException("ロゴ消し用インデックスを作成できません（FFmpeg 終了コード "+info.ExitCode+"）："+tail);
+      throw new InvalidDataException("ロゴ消し用インデックスを作成できません（"+(windows?"FFmpeg":"AvsPipe")+" 終了コード "+info.ExitCode+"）："+tail);
      }
      if(!File.Exists(sharedIndex))throw new InvalidDataException("ロゴ消し用インデックスを作成できません。入力フォルダーの書き込み権限を確認してください。");
      File.Copy(sharedIndex,privateIndex,true);
@@ -219,10 +235,14 @@ namespace TsEncodeFlow {
     var m=job.Metadata;
     // AviSynth frames carry no interlace flag: set it again so later deinterlacers (yadif/bwdif "auto") see interlaced frames.
     string field=m.FieldOrder=="progressive"?"":"setfield="+(m.FieldOrder=="bb"||m.FieldOrder=="bt"?"bff":"tff")+",";
-    var args=new List<string>{"-hide_banner","-nostdin","-y","-i",script,"-an","-vf",field+"setsar="+Sar(m.Sar).Replace(':','/')};
-    args.AddRange(new[]{"-c:v","ffv1","-level","3",pending});
-    log(Processes.Quote(settings.Ffmpeg)+" "+string.Join(" ",args.Select(Processes.Quote)));
-    var run=await Processes.Run(settings.Ffmpeg,args,token,log,0,runtime);
+    var args=new List<string>{"-hide_banner","-nostdin","-y"};
+    if(windows)args.AddRange(new[]{"-i",script});
+    else args.AddRange(new[]{"-f","yuv4mpegpipe","-i","-"});
+    args.AddRange(new[]{"-an","-vf",field+"setsar="+Sar(m.Sar).Replace(':','/'),"-c:v","ffv1","-level","3",pending});
+    log((windows?"":Processes.Quote(avsPipe)+" "+Processes.Quote(script)+" | ")+Processes.Quote(settings.Ffmpeg)+" "+string.Join(" ",args.Select(Processes.Quote)));
+    var run=windows
+     ?await Processes.Run(settings.Ffmpeg,args,token,log,0,runtime)
+     :await Processes.RunPipeline(avsPipe,new[]{script},settings.Ffmpeg,args,token,log,0,runtime);
     if(run.ExitCode!=0)throw new InvalidDataException("ロゴ消しの映像出力に失敗しました（FFmpeg 終了コード "+run.ExitCode+"）："+StorageSpace.Failure((string.IsNullOrWhiteSpace(run.Error)?run.Output:run.Error).Trim(),run.ExitCode,pending));
     token.ThrowIfCancellationRequested();
     if(Store.Fingerprint(job.MediaInput)!=sourceFingerprint)throw new IOException("ロゴ消し中に入力ファイルが更新されました。");

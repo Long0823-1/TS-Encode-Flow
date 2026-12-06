@@ -1,5 +1,8 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using TsEncodeFlow;
 
 namespace EncodeFlow.App.Linux;
@@ -18,6 +21,8 @@ static class Program {
   if(logofix>=0)return SmokeLogofix(args,logofix);
   int logofixc=Array.IndexOf(args,"--smoke-logofix-convert");
   if(logofixc>=0)return SmokeLogofixConvert(args,logofixc);
+  int editorSmoke=Array.IndexOf(args,"--smoke-editor");
+  if(editorSmoke>=0)return SmokeEditor(args,editorSmoke);
   int shot=Array.IndexOf(args,"--screenshot");
   if(shot>=0&&shot+1<args.Length)return Screenshot(args,args[shot+1]);
   BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
@@ -177,6 +182,35 @@ static class Program {
     try{client.DeletePreset(saved);client.Choose(original);}catch{}
    }
   }catch(Exception e){Console.Error.WriteLine(e);return 1;}
+ }
+
+ // --smoke-editor : プリセット編集を開いて保存→一覧復帰と、開いて戻る、の往復をヘッドレスで検証する。
+ // 保存時の復帰で一覧パネルを新しい ScrollViewer で包み直すと二重親付けで落ちる回帰の検出用。
+ static int SmokeEditor(string[] args,int index) {
+  AppBuilder.Configure<App>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions{UseHeadlessDrawing=false}).SetupWithoutStarting();
+  var client=new EngineClientLinux();
+  var viewModel=new MainViewModel(client);
+  var window=new MainWindow {DataContext=viewModel,Width=1180,Height=760};
+  window.Show();
+  void Ticks(){for(int i=0;i<4;i++){AvaloniaHeadlessPlatform.ForceRenderTimerTick();window.CaptureRenderedFrame();Thread.Sleep(120);}}
+  Ticks();
+  viewModel.Section="プリセット";Ticks();
+  Button FindButton(string text)=>viewModel.PresetsScreen.GetVisualDescendants().OfType<Button>().FirstOrDefault(b=>Equals(b.Content,text))
+   ??throw new InvalidOperationException("ボタンが見つかりません："+text);
+  // 保存して一覧へ戻る
+  viewModel.PresetsScreen.OpenEditor(client.Selected,false);Ticks();
+  FindButton("プリセットを保存（同名は上書き）").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Ticks();
+  if(window.CaptureRenderedFrame()==null)throw new InvalidOperationException("保存後の描画に失敗しました。");
+  Console.WriteLine("編集→保存→一覧復帰 OK");
+  // 開いて保存せずに戻る
+  viewModel.PresetsScreen.OpenEditor(client.Selected,false);Ticks();
+  FindButton("← 一覧に戻る").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Ticks();
+  if(window.CaptureRenderedFrame()==null)throw new InvalidOperationException("キャンセル後の描画に失敗しました。");
+  Console.WriteLine("編集→戻る OK");
+  Console.WriteLine("SMOKE-EDITOR OK");
+  return 0;
  }
 
  // --screenshot <PNGパス> [--section <セクション名>] [--edit-preset] : ヘッドレスで描画して保存する（検証用）

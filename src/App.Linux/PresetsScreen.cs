@@ -74,7 +74,7 @@ sealed class PresetsScreen:UserControl {
  readonly EngineClientLinux client;readonly Action<string> notice;
  readonly ComboBox enginePicker;readonly WrapPanel chips=new(){Orientation=Orientation.Horizontal};
  readonly WrapPanel cards=new(){Orientation=Orientation.Horizontal};
- readonly StackPanel listRoot;readonly Panel host=new();
+ readonly StackPanel listRoot;readonly Panel host=new();readonly ScrollViewer listScroll;
  string category="すべて";Preset? pendingDelete;
  static readonly string[] Categories=["すべて","通常番組","アニメ","映画","スポーツ","モバイル","カスタム"];
 
@@ -93,7 +93,11 @@ sealed class PresetsScreen:UserControl {
    Ui.Field("変換方式",enginePicker),
    Ui.Button("＋ 自作プリセットを追加",AddPreset,bold:true)));
   listRoot=Ui.Stack(header,chips,cards);
-  host.Children.Add(Ui.Scroll(listRoot));
+  // 一覧の ScrollViewer は1つだけ作って使い回す。戻るたびに新しい ScrollViewer で
+  // listRoot を包み直すと、旧 ScrollViewer にぶら下がったままの listRoot を
+  // 二重に視覚ツリーへ付けようとして InvalidOperationException で落ちる。
+  listScroll=Ui.Scroll(listRoot);
+  host.Children.Add(listScroll);
   Content=host;
   Build();
  }
@@ -107,10 +111,10 @@ sealed class PresetsScreen:UserControl {
  }
  public void OpenEditor(Preset source,bool isNew) {
   var editor=new PresetEditorView(client,new PresetEditorModel(source,isNew),()=>{
-   host.Children.Clear();host.Children.Add(Ui.Scroll(listRoot));
+   host.Children.Clear();host.Children.Add(listScroll);
    category="カスタム";enginePicker.SelectedIndex=(int)client.Selected.Engine;Build();
    notice(isNew?"カスタムプリセットを保存して選択しました。":"カスタムプリセットを保存しました。同名がある場合は上書きしました。");
-  },()=>{host.Children.Clear();host.Children.Add(Ui.Scroll(listRoot));});
+  },()=>{host.Children.Clear();host.Children.Add(listScroll);});
   host.Children.Clear();host.Children.Add(editor);
  }
  void Build() {
@@ -134,7 +138,7 @@ sealed class PresetsScreen:UserControl {
     Ui.Button("詳細・カスタマイズ",()=>OpenEditor(p,false)));
    if(custom) {
     buttons.Children.Add(Ui.Button("複製",()=>{var clone=Store.Clone(p);var m=new PresetEditorModel(clone,true);m.Name=p.Name+"・コピー";
-     var editor=new PresetEditorView(client,m,()=>{host.Children.Clear();host.Children.Add(Ui.Scroll(listRoot));category="カスタム";enginePicker.SelectedIndex=(int)client.Selected.Engine;Build();notice("カスタムプリセットを複製しました。");},()=>{host.Children.Clear();host.Children.Add(Ui.Scroll(listRoot));});
+     var editor=new PresetEditorView(client,m,()=>{host.Children.Clear();host.Children.Add(listScroll);category="カスタム";enginePicker.SelectedIndex=(int)client.Selected.Engine;Build();notice("カスタムプリセットを複製しました。");},()=>{host.Children.Clear();host.Children.Add(listScroll);});
      host.Children.Clear();host.Children.Add(editor);}));
     buttons.Children.Add(Ui.Button("削除",()=>{pendingDelete=p;Build();}));
    }

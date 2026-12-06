@@ -9,6 +9,10 @@ using System.Threading;
 using System.Threading.Tasks;
 
 namespace TsEncodeFlow {
+ // Frame timestamps jump forward (dropped recording segments). Converter
+ // catches this to retry once through the timeline-repair remux instead of
+ // failing the whole job.
+ public sealed class TimelineGapException:InvalidDataException {public TimelineGapException(string message):base(message){}}
  public static class CmAnalysis {
   static string Avs(string path) {if(path.IndexOfAny(new[]{'"','\r','\n'})>=0)throw new ArgumentException("AVSに使用できないパスです。");return "\""+Path.GetFullPath(path).Replace('\\','/')+"\"";}
   public static Task<CmPlan> Analyze(Job job,Settings settings,string data,CancellationToken token,Action<string> log,Action changed)=>AnalyzeAttempt(job,settings,data,token,log,changed,true);
@@ -156,7 +160,7 @@ namespace TsEncodeFlow {
    }
    if(gaps.Count>0) {
     var largest=gaps.OrderByDescending(x=>x.Delta).First();double missing=gaps.Sum(x=>Math.Max(0,x.Delta-step));
-    throw new InvalidDataException($"入力TSの時間軸が不連続です（{gaps.Count}か所、時刻差の合計{missing:F3}秒）。最大の飛び：{Commercials.Time(times[largest.Index-1]-times[0])} → {Commercials.Time(times[largest.Index]-times[0])}。録画の欠落・ドロップやVFR/RFFを確認してください。CM位置と音声のずれを防ぐため、自動適用を停止しました。");
+    throw new TimelineGapException($"入力TSの時間軸が不連続です（{gaps.Count}か所、時刻差の合計{missing:F3}秒）。最大の飛び：{Commercials.Time(times[largest.Index-1]-times[0])} → {Commercials.Time(times[largest.Index]-times[0])}。録画の欠落・ドロップやVFR/RFFを確認してください。CM位置と音声のずれを防ぐため、自動適用を停止しました。");
    }
    if(!double.IsFinite(m.Duration)||Math.Abs(times[^1]+step-m.Duration)>step*2)throw new InvalidDataException($"入力TSのフレーム時刻と録画時間が一致しません（{times.Length}フレーム、先頭{times[0]:F3}秒、末尾{times[^1]+step:F3}/{m.Duration:F3}秒）。自動CM適用を停止しました。");
    m.VideoStart+=times[0];m.Duration=Math.Round((times[^1]-times[0]+step)*m.Fps)/m.Fps;
